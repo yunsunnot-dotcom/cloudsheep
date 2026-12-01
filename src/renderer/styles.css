@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   CloudSheep global styles — the ENTIRE page must be transparent
+   so only the sheep, bubbles and stars are visible on the desktop.
+============================================================ */
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent !important;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Settings exposed by Zustand -> CSS variables (consumed in App.jsx) */
+:root {
+  --sheep-scale: 1;
+  --bubble-font-family: 'Segoe UI', sans-serif;
+  --bubble-font-size: 14px;
+}
+
+/* Soft cotton-candy glow used by the SVG body & stars */
+.candy-glow {
+  filter: drop-shadow(0 6px 14px rgba(255, 183, 207, 0.45));
+}
+
+/* ---------- cloud-shaped speech bubble ---------- */
+.cloud-body {
+  position: relative;
+  background: rgba(255, 248, 250, 0.97);
+  border: 2px solid #ffd9e8;
+  border-radius: 26px;
+  box-shadow: 0 8px 24px rgba(230, 180, 210, 0.35),
+              inset 0 0 18px rgba(255, 217, 232, 0.35);
+}
+.cloud-bump {
+  position: absolute;
+  border-radius: 9999px;
+  background: rgba(255, 248, 250, 0.97);
+  border: 2px solid #ffd9e8;
+  z-index: -1;
+}
+.cloud-tail {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 20px;
+  background: rgba(255, 248, 250, 0.97);
+  border-right: 2px solid #ffd9e8;
+  border-bottom: 2px solid #ffd9e8;
+  border-radius: 0 0 60% 60%;
+}
+
+/* ---------- pastel form controls (Settings panel / game) ---------- */
+.candy-range {
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffb7cf, #e6d7ff);
+  outline: none;
+}
+.candy-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff8fa;
+  border: 3px solid #ff9ec4;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(255, 158, 196, 0.5);
+}
+
+.candy-input {
+  border: 2px solid #ffd9e8;
+  border-radius: 12px;
+  background: #fff;
+  padding: 4px 10px;
+  color: #5a465a;
+  outline: none;
+}
+.candy-input:focus { border-color: #ff9ec4; }
+
+.candy-chip {
+  border: 2px solid #ffd9e8;
+  border-radius: 12px;
+  padding: 4px 8px;
+  background: #fff;
+  color: #5a465a;
+  transition: all 0.15s ease;
+}
+.candy-chip.active {
+  background: #e6d7ff;
+  border-color: #b79ce6;
+  font-weight: 700;
+}
+
+.candy-btn {
+  background: linear-gradient(135deg, #ffb7cf, #e6d7ff);
+  color: #5a465a;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 8px 22px;
+  box-shadow: 0 4px 12px rgba(255, 158, 196, 0.45);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.candy-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(255, 158, 196, 0.6); }
+.candy-btn:active { transform: scale(0.96); }
+
+/* thin pretty scrollbar inside panels */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: #ffd9e8; border-radius: 999px; }
