@@ -28,7 +28,8 @@ export default function ContextMenu({ pos }) {
         showBubble(`🎭 ${t(`emotions.${next}`)}`, 2500);
       },
     },
-    { icon: '⚙️', label: t('menu.settings'), closeAfter: true, action: () => setUI({ settingsOpen: true }) },
+    // Feature-1: settings now open in a dedicated BrowserWindow (main.js)
+    { icon: '⚙️', label: t('menu.settings'), closeAfter: true, action: () => window.api?.openSettingsWindow?.() },
     { icon: '⭐', label: t('menu.game'), closeAfter: true, action: () => setUI({ gameOpen: true }) },
     { icon: '👋', label: t('menu.quit'), closeAfter: true, danger: true, action: () => window.close() },
   ];

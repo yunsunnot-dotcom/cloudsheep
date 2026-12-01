@@ -13,10 +13,20 @@ import MiniGame from './components/MiniGame.jsx';
 import StarTrail, { useStarTrail } from './components/StarTrail.jsx';
 import { useSheepStore } from './store.js';
 
-const SHEEP_BOX = { w: 200, h: 170 }; // interactive area inside the 420x360 window
+const SHEEP_BOX = { w: 200, h: 170 }; // base (unscaled) interactive area of the sheep
+const SHEEP_BOTTOM = 24;              // px from window bottom edge — matches `bottom-6` in JSX
 
 export default function App() {
   const { t, i18n } = useTranslation();
+
+  /* ---------- BUG-4 / Feature-1: settings runs in its own window ----------
+     If this renderer was loaded with ?settings=1 it is the standalone
+     settings BrowserWindow — render ONLY the panel. This early return is
+     placed before all hooks so the sheep hooks never mount there. */
+  if (new URLSearchParams(window.location.search).get('settings') === '1') {
+    return <SettingsPanel standalone />;
+  }
+
   const dragging = useRef(false);
   const last = useRef({ x: 0, y: 0 });
   const [menuPos, setMenuPos] = useState({ x: 110, y: 90 });
@@ -73,32 +83,47 @@ export default function App() {
       }
     });
     window.api?.onGameOpen?.(() => setUI({ gameOpen: true }));
-    window.api?.onSettingsOpen?.(() => { setUI({ settingsOpen: true }); window.api?.setClickThrough(false); });
+    // Feature-1: settings now open as a separate BrowserWindow (main.js);
+    // the legacy 'settings:open' IPC just focuses/creates that window.
+    window.api?.onQuitFade?.(() => {
+      const el = document.getElementById('sheep-wrap');
+      if (el) {
+        el.style.transition = 'opacity 0.5s';
+        el.style.opacity = '0';
+      }
+      document.documentElement.style.transition = 'opacity 0.5s';
+      document.body.style.transition = 'opacity 0.5s';
+      document.body.style.opacity = '0';
+    });
   }, [i18n.language]);
 
   /* ---------- hit-testing & click-through ---------- */
   const overInteractive = useCallback((e) => {
-  const r = e.currentTarget.getBoundingClientRect();
-  const x = e.clientX, y = e.clientY;
-  const sc = useSheepStore.getState().scale;
-  
-  const boxW = SHEEP_BOX.w * sc;
-  const boxH = SHEEP_BOX.h * sc;
-  
-  const BOTTOM = 24;  // = bottom-6 из JSX (6 * 4px)
-  const cx = r.width / 2;
-  const cy = r.height - BOTTOM - boxH / 2;
-  
-  const overSheep =
-    Math.abs(x - cx) < boxW / 2 && Math.abs(y - cy) < boxH / 2;
-  
-  const overBubble =
-    useSheepStore.getState().bubbleText && y < 150 && Math.abs(x - cx) < 175;
-  
-  const ui = useSheepStore.getState();
-  const anyPanel = ui.menuOpen || ui.settingsOpen || ui.gameOpen;
-  return overSheep || overBubble || anyPanel;
-}, []);
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left;   // pointer in window-local coords
+    const y = e.clientY - r.top;
+
+    // BUG-1 FIX: the sheep box must scale with `scale` and be measured
+    // from the BOTTOM edge (the sheep is anchored at bottom-6), not from
+    // a magic 0.62 * height fraction — otherwise the grab zone drifts
+    // while dragging / resizing.
+    const sc = useSheepStore.getState().scale;
+    const boxW = SHEEP_BOX.w * sc;
+    const boxH = SHEEP_BOX.h * sc;
+
+    const cx = r.width / 2;
+    const cy = r.height - SHEEP_BOTTOM - boxH / 2;
+
+    const overSheep =
+      Math.abs(x - cx) < boxW / 2 && Math.abs(y - cy) < boxH / 2;
+
+    const overBubble =
+      useSheepStore.getState().bubbleText && y < 150 && Math.abs(x - cx) < 175;
+
+    const ui = useSheepStore.getState();
+    const anyPanel = ui.menuOpen || ui.gameOpen; // settings live in their own window now
+    return overSheep || overBubble || anyPanel;
+  }, []);
 
   const onMouseMove = (e) => {
     if (dragging.current) {
@@ -145,6 +170,7 @@ export default function App() {
 
   return (
     <div
+      id="sheep-root"
       className="w-full h-full relative"
       style={cssVars}
       onMouseMove={onMouseMove}
@@ -156,12 +182,15 @@ export default function App() {
       {/* star trail layer (never intercepts clicks) */}
       <StarTrail stars={trail.stars} onDone={trail.remove} />
 
-      {/* Sheep anchored bottom-center */}
-      <div
-        className="absolute left-1/2 bottom-6 cursor-grab active:cursor-grabbing"
-        style={{ transform: `translateX(-50%) scale(${scale})`, opacity }}
-      >
-        <Sheep />
+      {/* Sheep anchored bottom-center (Feature-6: opacity applies to the
+          sheep only — never to panels/windows; Feature-4 fades this wrap) */}
+      <div id="sheep-wrap" className="transition-opacity duration-500">
+        <div
+          className="absolute left-1/2 bottom-6 cursor-grab active:cursor-grabbing"
+          style={{ transform: `translateX(-50%) scale(${scale})`, opacity }}
+        >
+          <Sheep />
+        </div>
       </div>
 
       {/* Cloud speech bubble */}
@@ -170,8 +199,7 @@ export default function App() {
       {/* Right-click menu */}
       <ContextMenu pos={menuPos} />
 
-      {/* Settings & mini-game overlays */}
-      <SettingsPanel />
+      {/* Mini-game overlay (settings live in a separate window now) */}
       <MiniGame />
     </div>
   );
