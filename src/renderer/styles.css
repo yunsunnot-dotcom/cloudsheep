@@ -19,6 +19,13 @@ body,
   -webkit-user-select: none;
 }
 
+/* BUG-4 / Feature-1: standalone settings window (?settings=1) needs an
+   opaque background — the sheep window stays fully transparent. */
+body.settings-page,
+body.settings-page #root {
+  background: #ffffff !important;
+}
+
 /* Settings exposed by Zustand -> CSS variables (consumed in App.jsx) */
 :root {
   --sheep-scale: 1;

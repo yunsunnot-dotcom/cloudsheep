@@ -16,6 +16,9 @@ const isDev = process.env.NODE_ENV === 'development';
 const DEV_URL = 'http://localhost:5173';
 const PROD_FILE = path.join(__dirname, '../../dist/index.html');
 
+// BUG-4: never show the default Electron menu (File/Edit/View/Window/Help)
+Menu.setApplicationMenu(null);
+
 // Window is larger than the sheep so bubbles / star trails have room to render.
 const WIN_W = 520;
 const WIN_H = 500;
@@ -118,10 +121,16 @@ function createSettingsWindow() {
       sandbox: false,
     },
   });
+  // BUG-4: hide native menu bar in the settings window
+  settingsWindow.setMenuBarVisibility(false);
+  settingsWindow.autoHideMenuBar = true;
+  Menu.setApplicationMenu(null);
+
   if (isDev) {
     settingsWindow.loadURL(DEV_URL + '?settings=1');
   } else {
-    settingsWindow.loadFile(PROD_FILE + '?settings=1');
+    // loadFile supports a query object — dist/index.html?settings=1
+    settingsWindow.loadFile(PROD_FILE, { search: 'settings=1' });
   }
   settingsWindow.once('ready-to-show', () => settingsWindow.show());
   settingsWindow.on('closed', () => { settingsWindow = null; });
@@ -174,19 +183,12 @@ ipcMain.on('settings:set', (_e, patch) => {
 });
 
 /* ------------------------------------------------------------
-Settings open: move window to center so panel doesn't clip
+Settings open: Feature-1 / BUG-2 / BUG-3 — settings now live in a
+dedicated, screen-centered BrowserWindow instead of an in-window
+overlay that clipped the sheep (glow + legs) and followed its pos.
 ------------------------------------------------------------- */
 ipcMain.on('settings:open', () => {
-  if (!mainWindow) return;
-  const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize;
-  mainWindow.setBounds({
-    x: Math.round((sw - WIN_W) / 2),
-    y: Math.round((sh - WIN_H) / 2),
-    width: WIN_W,
-    height: WIN_H,
-  });
-  mainWindow.show();
-  mainWindow.webContents.send('settings:open');
+  createSettingsWindow();
 });
 
 function applySettingsToWindow() {
@@ -239,8 +241,11 @@ async function triggerAskAI() {
 // Renderer can request an explicit "Ask AI" (from the context menu)
 ipcMain.on('ai:ask', triggerAskAI);
 
-// Direct prompt from the renderer (e.g. typed question in settings panel)
-ipcMain.handle('ai:ask-backend', async (_e, prompt) => {
+// Direct prompt from the renderer (e.g. "Test AI" button in settings panel).
+// Accepts either a plain string or { ping: true } for a lightweight probe.
+ipcMain.handle('ai:ask-backend', async (_e, payload) => {
+  const isPing = payload && typeof payload === 'object' && payload.ping;
+  const prompt = isPing ? 'ping' : String(payload || '');
   return askAI(prompt, settings);
 });
 
@@ -296,10 +301,25 @@ function rebuildTrayMenu() {
     { type: 'separator' },
     {
       label: t.quit,
-      click: () => { app.quit(); },
+      click: () => appQuit(),
     },
   ]);
   tray.setContextMenu(menu);
+}
+
+/* ------------------------------------------------------------
+   Feature-4: graceful fade-out before quitting from the tray
+------------------------------------------------------------- */
+let quitting = false;
+function appQuit() {
+  if (quitting) return;
+  quitting = true;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('quit:fade');
+    setTimeout(() => app.quit(), 500); // let the CSS fade finish
+  } else {
+    app.quit();
+  }
 }
 
 /* ------------------------------------------------------------

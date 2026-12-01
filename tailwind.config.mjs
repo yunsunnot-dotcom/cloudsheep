@@ -8,6 +8,7 @@ export default {
           white: '#FFF8FA',
           pink: '#FFB7CF',
           rose: '#FF9EC4',
+          'pink-dark': '#E86A9B',
           lilac: '#E6D7FF',
           mint: '#D9F7EC',
           ink: '#5A465A',

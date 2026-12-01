@@ -25,4 +25,9 @@ contextBridge.exposeInMainWorld('api', {
   // --- Mini-games ---
   onGameOpen: (cb) => ipcRenderer.on('game:open', () => cb()),
   onSettingsOpen: (cb) => ipcRenderer.on('settings:open', () => cb()),
+  // Feature-1: ask main to open/focus the standalone settings window
+  openSettingsWindow: () => ipcRenderer.send('settings:open'),
+
+  // --- Feature-4: graceful quit fade-out ---
+  onQuitFade: (cb) => ipcRenderer.on('quit:fade', () => cb()),
 });
