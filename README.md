@@ -1,4 +1,5 @@
 # ☁️🐑 CloudSheep — Сахарная Овечка
+Copyright (c) 2026 Elena Fomina. All rights reserved.
 
 A minimalist, floating cotton-candy desktop pet & AI companion for Windows.
 Built with **Electron + React + Vite + Tailwind + Framer Motion + Zustand + react-i18next**.
@@ -69,3 +70,5 @@ cloudsheep/
 - **Tray**: Show/Hide, Ask AI, mini-game launcher (stub event), RU/EN language toggle, Quit.
   Sliders for scale/transparency/font will be added as a proper Settings window/panel in Step 2
   (native tray menus can't host sliders).
+
+Copyright (c) 2026 Elena Fomina. All rights reserved.
