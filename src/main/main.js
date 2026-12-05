@@ -12,7 +12,8 @@ const path = require('path');
 const { getTrayIcon } = require('./trayIcon'); // generates a pastel sheep PNG at runtime (no binary assets needed)
 const { askAI } = require('./ai');              // Step 3: Ollama / Groq / HuggingFace backend
 
-const isDev = process.env.NODE_ENV === 'development';
+// Надёжное определение dev-режима: запущено из исходников = не упаковано
+const isDev = !app.isPackaged;
 const DEV_URL = 'http://localhost:5173';
 const PROD_FILE = path.join(__dirname, '../../dist/index.html');
 
@@ -46,29 +47,28 @@ const settings = {
 };
 
 function createWindow() {
-  const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize;
-
+  // ⭐ Окно = невидимое «стекло» на всю рабочую область. Больше НИКОГДА не двигается.
+  const wa = screen.getPrimaryDisplay().workArea;
   mainWindow = new BrowserWindow({
-    width: WIN_W,
-    height: WIN_H,
-    // Start floating in the center of the desktop
-    x: Math.round((sw - WIN_W) / 2),
-    y: Math.round((sh - WIN_H) / 2),
-    frame: false,                 // frameless
-    transparent: true,            // no background — only the sheep is visible
+    x: wa.x,
+    y: wa.y,
+    width: wa.width,
+    height: wa.height,
+    frame: false,
+    transparent: true,
     backgroundColor: '#00000000',
     hasShadow: false,
     resizable: false,
-    movable: true,                // we drag via renderer + setPosition for click-through reliability
-    skipTaskbar: true,            // pet apps don't clutter the taskbar
+    movable: false,               // ⭐ двигать окно больше нельзя — двигаем овечку
+    skipTaskbar: true,
     alwaysOnTop: true,
-    focusable: true,              // needed for context menu / typing later
+    focusable: true,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,     // security: renderer cannot touch Node directly
+      contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,             // preload uses fs-free APIs only; keep flexible for later steps
+      sandbox: false,
     },
   });
 
@@ -83,7 +83,7 @@ function createWindow() {
   if (isDev) {
     mainWindow.loadURL(DEV_URL);
     // DevTools opens detached so it doesn't steal the transparent window area.
-    // mainWindow.webContents.openDevTools({ mode: 'detach' });
+    //mainWindow.webContents.openDevTools({ mode: 'detach' });
   } else {
     mainWindow.loadFile(PROD_FILE);
   }
@@ -152,16 +152,16 @@ function setClickThrough(ignore) {
   }
 }
 
-ipcMain.on('window:set-click-through', (_e, ignore) => setClickThrough(!!ignore));
+ipcMain.on('window:set-click-through', (_e, ignore) => {
+  if (mainWindow && _e.sender === mainWindow.webContents) setClickThrough(!!ignore);
+});
 
 /* ------------------------------------------------------------
    Dragging: renderer tracks pointer deltas and asks main to move
    the actual OS window (works even while mostly click-through).
 ------------------------------------------------------------- */
 ipcMain.on('window:move-by', (_e, dx, dy) => {
-  if (!mainWindow) return;
-  const [x, y] = mainWindow.getPosition();
-  mainWindow.setPosition(Math.round(x + dx), Math.round(y + dy));
+  // больше не используется: овечка двигается внутри fullscreen-окна через CSS
 });
 
 ipcMain.handle('window:get-bounds', () => {

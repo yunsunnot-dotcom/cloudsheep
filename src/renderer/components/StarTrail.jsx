@@ -17,20 +17,22 @@ export function useStarTrail() {
   const [, force] = React.useReducer((n) => n + 1, 0);
   const lastSpawn = useRef(0);
 
-  const spawn = useCallback((x, y) => {
-    const now = performance.now();
-    if (now - lastSpawn.current < 45) return; // throttle ~22/s
-    lastSpawn.current = now;
-    const star = {
-      id: ++starId,
-      x, y,
-      size: 8 + Math.random() * 12,
-      rot: Math.random() * 360,
-      color: COLORS[Math.floor(Math.random() * COLORS.length)],
-    };
-    starsRef.current = [...starsRef.current.slice(-(MAX_STARS - 1)), star];
-    force();
-  }, []);
+  const spawn = useCallback((x, y, origin) => {
+  const now = performance.now();
+  if (now - lastSpawn.current < 45) return;
+  lastSpawn.current = now;
+  const star = {
+    id: ++starId,
+    x, y,
+    ox: origin ? origin.x : 0,   // ⭐ где было окно в момент рождения
+    oy: origin ? origin.y : 0,
+    size: 8 + Math.random() * 12,
+    rot: Math.random() * 360,
+    color: COLORS[Math.floor(Math.random() * COLORS.length)],
+  };
+  starsRef.current = [...starsRef.current.slice(-(MAX_STARS - 1)), star];
+  force();
+}, []);
 
   const remove = useCallback((id) => {
     starsRef.current = starsRef.current.filter((s) => s.id !== id);
@@ -51,10 +53,12 @@ function starPath(r) {
   return `M${pts.join('L')}Z`;
 }
 
-export default function StarTrail({ stars, onDone }) {
+export default function StarTrail({ stars, onDone, moved = { x: 0, y: 0 } }) {
   const dragging = useSheepStore((s) => s.isDragging);
+  const mx = moved.x;
+  const my = moved.y;
   return (
-    <div className="absolute inset-0 pointer-events-none overflow-hidden">
+    <div className="absolute inset-0 pointer-events-none overflow-hidden z-30">
       <AnimatePresence>
         {stars.map((s) => (
           <motion.svg
@@ -63,7 +67,11 @@ export default function StarTrail({ stars, onDone }) {
             height={s.size * 2}
             viewBox={`${-s.size} ${-s.size} ${s.size * 2} ${s.size * 2}`}
             className="absolute"
-            style={{ left: s.x - s.size, top: s.y - s.size, filter: `drop-shadow(0 0 6px ${s.color})` }}
+            style={{
+              left: s.x - (mx - s.ox) - s.size,
+              top: s.y - (my - s.oy) - s.size,
+              filter: `drop-shadow(0 0 6px ${s.color})`,
+            }}
             initial={{ opacity: 0.95, scale: 0.4, rotate: s.rot, y: 0 }}
             animate={{
               opacity: 0,

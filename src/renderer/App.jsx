@@ -42,6 +42,35 @@ export default function App() {
 
   const trail = useStarTrail();
 
+  /* ⭐ позиция центра овечки в экранных координатах (окно теперь fullscreen) */
+const [pos, setPosState] = useState(() => ({
+  x: window.innerWidth / 2,
+  y: window.innerHeight - 140,
+}));
+const posRef = useRef(pos);
+const setPos = (p) => { posRef.current = p; setPosState(p); };
+const grabOffset = useRef({ x: 0, y: 0 });
+const rafId = useRef(0);
+const pendingPos = useRef(null);
+
+const clampPos = (p) => {
+  const sc = useSheepStore.getState().scale;
+  const halfW = (SHEEP_BOX.w * sc) / 2;
+  const halfH = (SHEEP_BOX.h * sc) / 2;
+  return {
+    x: Math.min(window.innerWidth - halfW, Math.max(halfW, p.x)),
+    y: Math.min(window.innerHeight - halfH, Math.max(halfH, p.y)),
+  };
+};
+
+const flushPos = () => {
+  rafId.current = 0;
+  if (!pendingPos.current) return;
+  setPos(clampPos(pendingPos.current));
+  pendingPos.current = null;
+};
+
+
   /* ---------- boot: sync settings with main process ---------- */
   useEffect(() => {
     window.api?.getSettings().then((mainS) => {
@@ -97,69 +126,82 @@ export default function App() {
     });
   }, [i18n.language]);
 
+
   /* ---------- hit-testing & click-through ---------- */
-  const overInteractive = useCallback((e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - r.left;   // pointer in window-local coords
-    const y = e.clientY - r.top;
 
-    // BUG-1 FIX: the sheep box must scale with `scale` and be measured
-    // from the BOTTOM edge (the sheep is anchored at bottom-6), not from
-    // a magic 0.62 * height fraction — otherwise the grab zone drifts
-    // while dragging / resizing.
-    const sc = useSheepStore.getState().scale;
-    const boxW = SHEEP_BOX.w * sc;
-    const boxH = SHEEP_BOX.h * sc;
+const overInteractive = useCallback((e) => {
+  const sc = useSheepStore.getState().scale;
+  const boxW = SHEEP_BOX.w * sc;
+  const boxH = SHEEP_BOX.h * sc;
+  const { x: cx, y: cy } = posRef.current;
+  const x = e.clientX, y = e.clientY;
+  const overSheep = Math.abs(x - cx) < boxW / 2 && Math.abs(y - cy) < boxH / 2;
+  const overBubble =
+    useSheepStore.getState().bubbleText &&
+    Math.abs(x - cx) < 175 &&
+    y < cy - boxH / 2 && y > cy - boxH / 2 - 150;
+  const ui = useSheepStore.getState();
+  return overSheep || overBubble || ui.menuOpen || ui.gameOpen;
+}, []);
 
-    const cx = r.width / 2;
-    const cy = r.height - SHEEP_BOTTOM - boxH / 2;
+/* click-through: шлём IPC только когда состояние РЕАЛЬНО меняется */
+const clickThroughRef = useRef(true);
+const setClickThroughSafe = (ignore) => {
+  if (clickThroughRef.current === ignore) return;
+  clickThroughRef.current = ignore;
+  window.api?.setClickThrough(ignore);
+};
 
-    const overSheep =
-      Math.abs(x - cx) < boxW / 2 && Math.abs(y - cy) < boxH / 2;
+/* drag: копим дельту, двигаем окно 1 раз за кадр = плавно */
 
-    const overBubble =
-      useSheepStore.getState().bubbleText && y < 150 && Math.abs(x - cx) < 175;
+const onMouseMove = (e) => {
+  if (dragging.current) {
+    pendingPos.current = {
+      x: e.clientX - grabOffset.current.x,
+      y: e.clientY - grabOffset.current.y,
+    };
+    if (!rafId.current) rafId.current = requestAnimationFrame(flushPos);
+    trail.spawn(
+      posRef.current.x + (Math.random() * 40 - 20),
+      posRef.current.y + (Math.random() * 30 - 10)
+    );
+    return;
+  }
+  setClickThroughSafe(!overInteractive(e));
+};
 
-    const ui = useSheepStore.getState();
-    const anyPanel = ui.menuOpen || ui.gameOpen; // settings live in their own window now
-    return overSheep || overBubble || anyPanel;
-  }, []);
-
-  const onMouseMove = (e) => {
-    if (dragging.current) {
-      const dx = e.clientX - last.current.x;
-      const dy = e.clientY - last.current.y;
-      last.current = { x: e.clientX, y: e.clientY };
-      window.api?.moveBy(dx, dy);
-      trail.spawn(e.clientX, e.clientY); // ⭐ star trail while dragged
-      return;
-    }
-    window.api?.setClickThrough(!overInteractive(e));
+const onMouseDown = (e) => {
+  if (e.button !== 0) return;
+  const ui = useSheepStore.getState();
+  if (ui.gameOpen || ui.menuOpen) return;
+  if (!overInteractive(e)) return;
+  dragging.current = true;
+  setInteraction(true);
+  grabOffset.current = {
+    x: e.clientX - ui.sheepPosHackX ?? 0, y: 0,
   };
-
-  const onMouseDown = (e) => {
-    if (e.button !== 0) return;
-    const ui = useSheepStore.getState();
-    if (ui.settingsOpen || ui.gameOpen || ui.menuOpen) return; // let panels handle their own clicks
-    if (!overInteractive(e)) return;
-    dragging.current = true;
-    setInteraction(true);
-    last.current = { x: e.clientX, y: e.clientY };
-    window.api?.setClickThrough(false);
+  grabOffset.current = {
+    x: e.clientX - posRef.current.x,
+    y: e.clientY - posRef.current.y,
   };
+  setClickThroughSafe(false);
+};
 
-  const endDrag = () => {
-    dragging.current = false;
-    setInteraction(false);
-  };
+const endDrag = () => {
+  if (!dragging.current) return;
+  dragging.current = false;
+  setInteraction(false);
+  if (rafId.current) { cancelAnimationFrame(rafId.current); rafId.current = 0; }
+  flushMove();
+};
 
-  const onContextMenu = (e) => {
-    if (!overInteractive(e)) return;
-    e.preventDefault();
-    setMenuPos({ x: e.clientX, y: e.clientY });
-    setUI({ menuOpen: true });
-    window.api?.setClickThrough(false);
-  };
+const onContextMenu = (e) => {
+  if (!overInteractive(e)) return;
+  e.preventDefault();
+  setMenuPos({ x: e.clientX, y: e.clientY });
+  setUI({ menuOpen: true });
+  setClickThroughSafe(false);
+};
 
   /* CSS variables driven by settings */
   const cssVars = {
@@ -176,22 +218,27 @@ export default function App() {
       onMouseMove={onMouseMove}
       onMouseDown={onMouseDown}
       onMouseUp={endDrag}
-      onMouseLeave={() => { endDrag(); window.api?.setClickThrough(true); }}
+      onMouseLeaveonMouseLeave={() => { if (!dragging.current) setClickThroughSafe(true); }}
       onContextMenu={onContextMenu}
     >
       {/* star trail layer (never intercepts clicks) */}
       <StarTrail stars={trail.stars} onDone={trail.remove} />
-
-      {/* Sheep anchored bottom-center (Feature-6: opacity applies to the
-          sheep only — never to panels/windows; Feature-4 fades this wrap) */}
       <div id="sheep-wrap" className="transition-opacity duration-500">
         <div
-          className="absolute left-1/2 bottom-6 cursor-grab active:cursor-grabbing"
-          style={{ transform: `translateX(-50%) scale(${scale})`, opacity }}
+          className="absolute cursor-grab active:cursor-grabbing"
+          style={{
+            left: pos.x,
+            top: pos.y,
+            width: SHEEP_BOX.w,
+            height: SHEEP_BOX.h,
+            transform: `translate(-50%, -50%) scale(${scale})`,
+            opacity,
+          }}
         >
-          <Sheep />
-        </div>
+        <Sheep />
       </div>
+    </div>
+
 
       {/* Cloud speech bubble */}
       <CloudBubble />
